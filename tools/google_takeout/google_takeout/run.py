@@ -1,17 +1,18 @@
 """Resumable orchestrator for the zero-click Google Takeout pipeline.
 
-Typical operator flow:
+Typical operator flow, attach-first:
 
-    # one time, by hand, on this VM: sign in to Google in the seeded profile
-    google-chrome --user-data-dir="$HOME/.capy/work/google-profile" https://accounts.google.com
-
-    # unattended from then on
+    # the managed Chrome on this machine already holds the Google session; the
+    # pipeline attaches to it over CDP and never launches or closes a browser
     uv run --project tools/google_takeout python -m google_takeout.run --stage verify
     uv run --project tools/google_takeout python -m google_takeout.run --stage export --resume
     uv run --project tools/google_takeout python -m google_takeout.run --stage fetch --resume
 
-Stages share one persistent browser profile, so a killed run resumes against
-the same session instead of starting over.
+``--mode profile`` is the fallback: it launches its own Chrome on a persistent
+profile, which only survives on a machine that also runs a visible desktop.
+
+Stages share one browser session, so a killed run resumes against the same
+session instead of starting over.
 """
 
 from __future__ import annotations
@@ -29,6 +30,14 @@ import tarfile
 from typing import Any, Sequence
 
 from .archive import ArchiveValidationError, describe_archive, validate_archive
+from .attach import (
+    DEFAULT_CDP_URL,
+    open_attached_session,
+    probe_endpoint,
+    resolve_cdp_url,
+    save_attached_download,
+    verify_attached_session,
+)
 from .browser import (
     DEFAULT_OUT_DIR,
     DEFAULT_PROFILE_DIR,
@@ -77,6 +86,13 @@ DEFAULT_BACKUP_TARGET = (
     Path.home() / ".capy" / "drive" / "captain-captain" / "handoffs" / "google-profile.tar.gz"
 )
 
+ATTACH_STEPS = (
+    "Attach to the machine's managed Chrome over CDP; never launch or close a browser.",
+    "Open our own tab on https://myaccount.google.com and classify the session.",
+    "ok → continue; signed out, challenge, consent, or wrong account → one sentence and stop.",
+    "No credential is typed: the human signs in on the visible desktop and the next run sees it.",
+)
+
 LOGIN_STEPS = (
     "Open the persistent profile in real google-chrome, headed (Xvfb on this VM).",
     "Load https://myaccount.google.com and classify the session.",
@@ -91,6 +107,11 @@ FETCH_STEPS = (
     "Fallback: open Gmail in the same profile, search from:(google) subject:(Your Google data), click the link.",
     "Validate the archive (zip/tar/gzip magic bytes and a readable first member).",
 )
+
+MODE_HELP = {
+    "attach": "attach to the machine's managed Chrome over CDP (default; never launched or closed here)",
+    "profile": "launch our own Chrome on --profile-dir (fallback; needs a visible desktop)",
+}
 
 STAGE_HELP = {
     "all": "login/verify → export → fetch",
@@ -121,6 +142,9 @@ class Context:
     state: PipelineState
     say: Any
     redactor: Redactor
+    mode: str = "attach"
+    cdp_url: str | None = None
+    saver: Any = save_download
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -129,6 +153,12 @@ def build_parser() -> argparse.ArgumentParser:
         description="Zero-click Google Takeout export and archive retrieval for donna.",
     )
     parser.add_argument("--stage", choices=sorted(STAGE_HELP), default="all", help=STAGE_HELP["all"])
+    parser.add_argument("--mode", choices=sorted(MODE_HELP), default="attach", help=MODE_HELP["attach"])
+    parser.add_argument(
+        "--cdp-url",
+        default=None,
+        help=f"DevTools endpoint of the managed Chrome (default {DEFAULT_CDP_URL}; env DONNA_CDP_URL)",
+    )
     parser.add_argument("--profile-dir", default=str(DEFAULT_PROFILE_DIR))
     parser.add_argument("--out-dir", default=str(DEFAULT_OUT_DIR))
     parser.add_argument("--account", default=None, help="Google account email for verification")
@@ -181,6 +211,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def resolve_mode(args: argparse.Namespace) -> str:
+    return str(getattr(args, "mode", "attach") or "attach")
+
+
+def stage_page(session: Any, label: str) -> Any:
+    """One tab per stage: attach mode must be able to close exactly what it opened."""
+
+    opener = getattr(session, "new_tab", None)
+    return opener(label) if callable(opener) else session.page
+
+
 def resolve_paths(args: argparse.Namespace) -> Paths:
     profile = Path(args.profile_dir).expanduser()
     out = Path(args.out_dir).expanduser()
@@ -205,9 +246,12 @@ def _gitignored(path: Path, repo_root: Path) -> bool:
     return proc.returncode == 0
 
 
-def location_problems(paths: Paths, *, repo_root: Path = REPO_ROOT) -> list[str]:
+def location_problems(
+    paths: Paths, *, repo_root: Path = REPO_ROOT, include_profile: bool = True
+) -> list[str]:
     problems: list[str] = []
-    for label, path in (("profile dir", paths.profile), ("out dir", paths.out)):
+    candidates = [("profile dir", paths.profile)] if include_profile else []
+    for label, path in (*candidates, ("out dir", paths.out)):
         try:
             path.resolve().relative_to(repo_root.resolve())
         except ValueError:
@@ -254,27 +298,35 @@ def describe_source(args: argparse.Namespace) -> str:
 
 def print_plan(args: argparse.Namespace, paths: Paths) -> None:
     plan = build_plan(args)
+    mode = resolve_mode(args)
     print("Plan — dry run (no browser, no credentials fetched, no Google calls)")
     print(f"  stage:        {args.stage} ({STAGE_HELP[args.stage]})")
-    print(f"  account:      {args.account or '(whatever the seeded profile holds)'}")
-    print(f"  credentials:  {describe_source(args)}")
+    print(f"  mode:         {mode} — {MODE_HELP[mode]}")
+    if mode == "attach":
+        print(f"  cdp url:      {resolve_cdp_url(args.cdp_url)} (attached, never launched or closed)")
+    print(f"  account:      {args.account or '(whatever the signed-in session holds)'}")
+    print(f"  credentials:  {describe_source(args) if mode == 'profile' else 'none (sign in on the visible desktop)'}")
     profile_state = "exists" if paths.profile.exists() else "absent"
     out_state = "exists" if paths.out.exists() else "absent"
-    print(f"  profile dir:  {paths.profile} [{profile_state}]")
+    print(f"  profile dir:  {paths.profile} [{profile_state}]"
+          + (" (unused in attach mode)" if mode == "attach" else ""))
     print(f"  out dir:      {paths.out} [{out_state}]")
     print(f"  download dir: {paths.downloads}")
     print(f"  export:       {plan.describe()}")
-    print(
-        f"  browser:      {'headed' if args.headed else 'headless (not recommended)'}, "
-        "real google-chrome, persistent profile"
-    )
+    if mode == "attach":
+        print("  browser:      the machine's managed Chrome over CDP; our own tab per stage")
+    else:
+        print(
+            f"  browser:      {'headed' if args.headed else 'headless (not recommended)'}, "
+            "real google-chrome, persistent profile"
+        )
     print(f"  fetch:        {args.fetch_source}; downloads page for {args.ready_timeout}s, "
           f"Gmail fallback for {args.email_wait_timeout}s")
     block = read_auth_block(paths)
     if block:
         print(f"  auth block:   {block.get('class')} at {block.get('at')} (24h; --force overrides)")
     print("  login steps:")
-    for step in LOGIN_STEPS:
+    for step in ATTACH_STEPS if mode == "attach" else LOGIN_STEPS:
         print(f"    - {step}")
     if args.stage in {"all", "export"}:
         print("  export steps:")
@@ -284,15 +336,39 @@ def print_plan(args: argparse.Namespace, paths: Paths) -> None:
         print("  fetch steps:")
         for step in FETCH_STEPS:
             print(f"    - {step}")
-    problems = location_problems(paths)
+    problems = location_problems(paths, include_profile=mode == "profile")
     if problems:
         print("  WARNING:")
         for problem in problems:
             print(f"    - {problem}")
 
 
-def authenticate(page: Any, ctx: Context, *, allow_form_login: bool) -> LoginResult:
+def authenticate(page: Any, ctx: Context, *, allow_form_login: bool) -> Any:
     args, paths, state, say = ctx.args, ctx.paths, ctx.state, ctx.say
+    if ctx.mode == "attach":
+        result = verify_attached_session(
+            page,
+            state_dir=paths.screens,
+            account=state.account or args.account,
+            log=say,
+        )
+        state.mark(
+            "login",
+            result.outcome.value,
+            detail=ctx.redactor(result.detail),
+            reused_session=result.reused_session,
+            artifacts=list(result.artifacts),
+            mode="attach",
+            kind=result.kind,
+            email=result.email,
+        )
+        if result.ok:
+            clear_auth_block(paths)
+        else:
+            state.last_error = ctx.redactor(result.detail)
+        state.save(paths.state)
+        return result
+
     credentials = None
     if allow_form_login and args.credentials != "seeded":
         source = build_source(
@@ -517,21 +593,35 @@ def restore_profile(profile: Path, target: Path, say: Any, *, force: bool) -> in
 
 
 def print_status(args: argparse.Namespace, paths: Paths) -> int:
+    mode = resolve_mode(args)
+    cdp_url = resolve_cdp_url(args.cdp_url)
     state = PipelineState.load(
         paths.state, profile_dir=str(paths.profile), out_dir=str(paths.out)
     )
     fingerprint = profile_fingerprint(paths.profile)
     print("Google Takeout pipeline status")
-    exists = "yes" if fingerprint.get("exists") else "no"
-    print(
-        f"  profile:   {paths.profile}  exists: {exists}"
-        + (
-            f"  files: {fingerprint.get('files', 0)}  size: "
-            f"{human_bytes(int(fingerprint.get('bytes', 0)))}  mtime: {fingerprint.get('mtime')}"
-            if fingerprint.get("exists")
-            else ""
+    reachable = False
+    endpoint_detail = ""
+    if mode == "attach":
+        reachable, endpoint_detail = probe_endpoint(cdp_url)
+        print("  mode:      attach — the machine's managed Chrome over CDP")
+        print(
+            f"  cdp:       {cdp_url}  reachable: {'yes' if reachable else 'no'}"
+            f" ({endpoint_detail})"
         )
-    )
+        print(f"  profile:   {paths.profile}  (unused in attach mode; --mode profile launches it)")
+    else:
+        print("  mode:      profile — self-launched Chrome on a persistent profile")
+        exists = "yes" if fingerprint.get("exists") else "no"
+        print(
+            f"  profile:   {paths.profile}  exists: {exists}"
+            + (
+                f"  files: {fingerprint.get('files', 0)}  size: "
+                f"{human_bytes(int(fingerprint.get('bytes', 0)))}  mtime: {fingerprint.get('mtime')}"
+                if fingerprint.get("exists")
+                else ""
+            )
+        )
     print(f"  account:   {state.account or args.account or '(unknown)'}")
 
     block = read_auth_block(paths)
@@ -546,7 +636,25 @@ def print_status(args: argparse.Namespace, paths: Paths) -> int:
 
     session_state = "not checked"
     exit_code = EXIT_OK
-    if not args.no_live and fingerprint.get("exists"):
+    if not args.no_live and mode == "attach":
+        if not reachable:
+            session_state = f"could not be checked ({cdp_url}: {endpoint_detail})"
+        else:
+            try:
+                with open_attached_session(cdp_url, paths.out) as session:
+                    result = verify_attached_session(
+                        session.new_tab("status"),
+                        state_dir=paths.screens,
+                        account=state.account or args.account,
+                    )
+                if result.ok:
+                    session_state = f"valid ({result.detail})"
+                else:
+                    session_state = f"NOT valid ({result.kind}) — {result.detail}"
+                    exit_code = auth_exit_code(result)
+            except PipelineError as exc:
+                session_state = f"could not be checked ({exc})"
+    elif not args.no_live and fingerprint.get("exists"):
         try:
             with open_session(
                 paths.profile,
@@ -586,8 +694,10 @@ def print_status(args: argparse.Namespace, paths: Paths) -> int:
     return exit_code
 
 
-def _report_login_failure(ctx: Context, result: LoginResult) -> int:
+def _report_login_failure(ctx: Context, result: Any) -> int:
     ctx.say(result.detail)
+    if getattr(result, "email", None):
+        ctx.say(f"signed in as: {result.email}")
     for artifact in result.artifacts:
         ctx.say(f"artifact: {artifact}")
     block = read_auth_block(ctx.paths)
@@ -616,7 +726,7 @@ def _fetch_from_downloads(ctx: Context, page: Any) -> Path:
         on_poll=on_poll,
     )
     say(f"takeout: ready archive on the downloads page ({row.name})")
-    return save_download(
+    return ctx.saver(
         page,
         lambda: click_row_download(page, row),
         paths.downloads,
@@ -647,13 +757,13 @@ def _fetch_from_gmail(ctx: Context, page: Any) -> Path:
         paths.downloads,
         timeout_s=args.download_timeout,
         log=say,
+        save=ctx.saver,
     )
 
 
 def execute_stages(session: Any, ctx: Context) -> int:
     args, paths, state, say = ctx.args, ctx.paths, ctx.state, ctx.say
     plan = build_plan(args)
-    page = session.page
     verified = False
 
     if args.stage in {"all", "login", "verify"}:
@@ -666,20 +776,21 @@ def execute_stages(session: Any, ctx: Context) -> int:
             say("login: already verified in the pipeline state; skipping")
             verified = True
         else:
-            if args.verify_persistence:
+            if args.verify_persistence and ctx.mode == "profile":
                 report_persistence(ctx, verify=True)
+            page = stage_page(session, "verify")
             result = authenticate(page, ctx, allow_form_login=args.stage != "verify")
             if not result.ok:
                 return _report_login_failure(ctx, result)
             verified = True
-            if args.verify_persistence:
+            if args.verify_persistence and ctx.mode == "profile":
                 say(
                     "profile persistence: session still resolves myaccount.google.com "
                     f"after the fingerprint check ({state.profile.get('files', 0)} files)"
                 )
 
     if args.stage in {"all", "export", "fetch"} and not verified:
-        result = authenticate(page, ctx, allow_form_login=False)
+        result = authenticate(stage_page(session, "verify"), ctx, allow_form_login=False)
         if not result.ok:
             return _report_login_failure(ctx, result)
         verified = True
@@ -688,7 +799,7 @@ def execute_stages(session: Any, ctx: Context) -> int:
         if args.resume and state.status_of("export") == "submitted" and args.stage == "all":
             say(f"export: already submitted at {state.stages['export'].get('at')}; skipping")
         else:
-            result = create_export(page, plan, str(paths.screens.parent), log=say)
+            result = create_export(stage_page(session, "export"), plan, str(paths.screens.parent), log=say)
             state.mark(
                 "export",
                 "submitted",
@@ -712,6 +823,7 @@ def execute_stages(session: Any, ctx: Context) -> int:
             say(f"fetch: already downloaded {existing}")
             archive = existing
         else:
+            page = stage_page(session, "fetch")
             if args.fetch_source == "gmail":
                 archive = _fetch_from_gmail(ctx, page)
             elif args.fetch_source == "downloads":
@@ -754,8 +866,18 @@ def execute_stages(session: Any, ctx: Context) -> int:
 def execute(args: argparse.Namespace, paths: Paths) -> int:
     redactor = Redactor([os.environ.get("OP_SERVICE_ACCOUNT_TOKEN") or ""])
     say = lambda message: print(redactor(str(message)), flush=True)
+    mode = resolve_mode(args)
+    cdp_url = resolve_cdp_url(args.cdp_url) if mode == "attach" else None
 
-    if not args.headed:
+    if mode == "attach":
+        if args.credentials != "seeded":
+            say(
+                "attach mode ignores --credentials: the session belongs to the managed Chrome, "
+                "so sign in on the visible desktop and the next verify picks it up."
+            )
+        if not args.headed:
+            say("note: --headless has no effect in attach mode; the managed Chrome stays as it is.")
+    elif not args.headed:
         say(
             "warning: headless Chrome is not reliable for a Google session bound to this "
             "machine; prefer --headed."
@@ -770,9 +892,22 @@ def execute(args: argparse.Namespace, paths: Paths) -> int:
     )
     if args.account:
         state.account = args.account
-    ctx = Context(args=args, paths=paths, state=state, say=say, redactor=redactor)
+    ctx = Context(
+        args=args,
+        paths=paths,
+        state=state,
+        say=say,
+        redactor=redactor,
+        mode=mode,
+        cdp_url=cdp_url,
+        saver=save_attached_download if mode == "attach" else save_download,
+    )
 
     try:
+        if mode == "attach":
+            say(f"browser: attaching to the managed Chrome at {cdp_url} (never launched or closed here)")
+            with open_attached_session(cdp_url, paths.out) as session:
+                return execute_stages(session, ctx)
         with open_session(
             paths.profile,
             paths.out,
@@ -810,13 +945,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.backup_profile:
             return backup_profile(paths.profile, Path(args.backup_target).expanduser(), print)
 
-        problems = location_problems(paths)
+        mode = resolve_mode(args)
+        problems = location_problems(paths, include_profile=mode == "profile")
         if problems and not args.allow_repo_paths:
             for problem in problems:
                 print(f"Refusing to run: {problem}", file=sys.stderr)
             return EXIT_CONFIG
 
-        block = active_auth_block(paths, force=args.force)
+        block = active_auth_block(paths, force=args.force) if mode == "profile" else None
         if block:
             print(
                 f"Refusing to run: Google challenged this session at {block.get('at')} "

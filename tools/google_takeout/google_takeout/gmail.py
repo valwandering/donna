@@ -266,10 +266,17 @@ def download_archive(
     *,
     timeout_s: int = 900,
     log: Callable[[str], None] = lambda _message: None,
+    save: Callable[..., Path] | None = None,
 ) -> Path:
-    """Click the download link and return the file that landed in the download dir."""
+    """Click the download link and return the saved file.
 
-    return save_download(
+    ``save`` is the download strategy: the profile mode's context sets a
+    download path, while an attached context can only be driven through
+    Playwright's download object.
+    """
+
+    saver = save or save_download
+    return saver(
         page,
         lambda: _click_download_link(page, link),
         download_dir,
