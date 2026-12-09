@@ -4,7 +4,8 @@
  *
  * Primary execution on Capy uses native orchestration:
  * - Coordinator / synthesis: thread.create / Captain with google/gemini-4-carbon or google/gemini-4-neon
- * - Bounded extraction / triage: subagent.create with google/gemini-4-argon or particle/particle-1
+ * - Bounded crew / subagent delegation: subagent.create with deepseek/deepseek-v4.1-flash-ads
+ *   (deepseek/deepseek-v4.1-flash-1017 when ads cannot render, e.g. unattended CLI/API triggers)
  *
  * For local / paired-device CLI workflows, this runner validates task envelopes, supports
  * --runner dry-run, and invokes opencode or pi when installed on PATH, returning concise
@@ -34,16 +35,20 @@ export interface InputSummary {
   sampled_files: string[];
 }
 
+export interface CapyGuidance {
+  preferred_api: "thread.create" | "subagent.create";
+  recommended_models: string[];
+  unattended_model?: string;
+  alternative_models?: string[];
+  note: string;
+}
+
 export interface DelegateEnvelope {
   ok: boolean;
   status: "dry_run" | "completed" | "runner_unavailable" | "validation_error" | "execution_error";
   runner: RunnerKind | string;
   role: RoleKind | string;
-  capy_native_guidance: {
-    preferred_api: "thread.create" | "subagent.create";
-    recommended_models: string[];
-    note: string;
-  };
+  capy_native_guidance: CapyGuidance;
   install_command?: string;
   input_summary: InputSummary | null;
   delta: {
@@ -62,18 +67,21 @@ const INSTALL_COMMANDS: Record<"opencode" | "pi", string> = {
   pi: "bun add -g @mariozechner/pi-coding-agent",
 };
 
-export function capyGuidanceForRole(role: RoleKind): DelegateEnvelope["capy_native_guidance"] {
+export function capyGuidanceForRole(role: RoleKind): CapyGuidance {
   if (role === "coordinator") {
     return {
       preferred_api: "thread.create",
       recommended_models: ["google/gemini-4-carbon", "google/gemini-4-neon"],
-      note: "On Capy, run coordination and synthesis natively via Captain / crew threads (thread.create).",
+      alternative_models: ["deepseek/deepseek-v4.1-flash-ads"],
+      note: "On Capy, run coordination and synthesis natively via Captain threads (thread.create) on google/gemini-4-carbon or google/gemini-4-neon; bounded crew delegation threads default to deepseek/deepseek-v4.1-flash-ads.",
     };
   }
   return {
     preferred_api: "subagent.create",
-    recommended_models: ["google/gemini-4-argon", "particle/particle-1"],
-    note: "On Capy, run bounded inbox/document extraction natively via isolated subagents (subagent.create).",
+    recommended_models: ["deepseek/deepseek-v4.1-flash-ads"],
+    unattended_model: "deepseek/deepseek-v4.1-flash-1017",
+    alternative_models: ["google/gemini-4-argon", "particle/particle-1"],
+    note: "On Capy, run bounded inbox/document extraction natively via isolated subagents (subagent.create), defaulting to deepseek/deepseek-v4.1-flash-ads; use deepseek/deepseek-v4.1-flash-1017 where ads cannot render (unattended CLI/API/automation triggers).",
   };
 }
 
@@ -249,7 +257,9 @@ export async function runDelegation(
   if (!binPath) {
     const stderrMessage =
       `[donna/delegate] '${task.runner}' is not installed on PATH.\n` +
-      `  Primary (Capy Cloud): use Capy native '${guidance.preferred_api}' with ${guidance.recommended_models.join(" or ")}.\n` +
+      `  Primary (Capy Cloud): use Capy native '${guidance.preferred_api}' with ${guidance.recommended_models.join(" or ")}` +
+      (guidance.unattended_model ? ` (unattended CLI/API triggers: ${guidance.unattended_model})` : "") +
+      ".\n" +
       `  Optional (Local CLI): install '${task.runner}' via: ${installCmd}`;
     return {
       exitCode: 78,

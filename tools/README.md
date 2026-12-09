@@ -87,8 +87,9 @@ When running `donna` directly on a local workstation or paired macOS/Linux machi
 Keep context clean and invisible to the user by delegating heavy batch extraction while retaining synthesis in the primary coordinator:
 
 - **Capy Native Orchestration (Primary)**:
-  - **Coordinator / Synthesis**: Captain and primary crew threads (`thread.create`) running `google/gemini-4-carbon` or `google/gemini-4-neon` own user dialogue, conflict resolution, active tracker synthesis, and approval requests.
-  - **Bounded Extraction / Triage**: Spawn isolated subagents (`subagent.create`) running `google/gemini-4-argon` or `particle/particle-1` for high-volume `inbox/` parsing, lease/PDF fact extraction, or itemized receipt tabulation, returning concise Markdown/JSON deltas.
+  - **Coordinator / Synthesis**: Captain threads (`thread.create`) running `google/gemini-4-carbon` or `google/gemini-4-neon` own user dialogue, conflict resolution, active tracker synthesis, and approval requests.
+  - **Bounded Extraction / Triage**: Spawn isolated subagents (`subagent.create`) running `deepseek/deepseek-v4.1-flash-ads` (Val's default crew and subagent delegation model) for high-volume `inbox/` parsing, lease/PDF fact extraction, or itemized receipt tabulation, returning concise Markdown/JSON deltas.
+  - **Model Routing Rules**: Use `deepseek/deepseek-v4.1-flash-ads` for conversational crew and subagent work where ads render; switch to `deepseek/deepseek-v4.1-flash-1017` for unattended CLI/API/automation triggers where ads cannot render. `google/gemini-4-argon` and `particle/particle-1` remain available as alternatives for structured extraction and triage.
 - **Portable CLI Runner ([`tools/delegate/run.ts`](delegate/run.ts))**:
   - For local CLI runs using `opencode` or `pi` (or verifying task envelopes via `dry-run`):
     ```bash
@@ -96,4 +97,4 @@ Keep context clean and invisible to the user by delegating heavy batch extractio
     bun run tools/delegate/run.ts --runner opencode --role extractor --input inbox --prompt "Summarize small-claims receipts into JSON ledger rows"
     bun test tools/delegate/run.test.ts
     ```
-  - When `opencode` or `pi` is not installed on `PATH`, `run.ts` exits cleanly with structured JSON pointing to Capy's native `subagent.create` / `thread.create` workflow and the exact local install command.
+  - When `opencode` or `pi` is not installed on `PATH`, `run.ts` exits cleanly with structured JSON pointing to Capy's native `subagent.create` / `thread.create` workflow, the recommended `deepseek/deepseek-v4.1-flash-ads` (or `-1017` unattended) routing, and the exact local install command.
