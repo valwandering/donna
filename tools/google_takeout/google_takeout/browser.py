@@ -53,10 +53,16 @@ class Session:
     profile_dir: Path
     out_dir: Path
     download_dir: Path
+    mode: str = "profile"
 
     @property
     def state_dir(self) -> Path:
         return self.out_dir / ".state"
+
+    def new_tab(self, label: str = "stage") -> Any:
+        """A tab for one stage; the whole context is ours and closes with it."""
+
+        return self.context.new_page()
 
     def close(self) -> None:
         try:

@@ -91,6 +91,8 @@ def test_main_refuses_to_retry_while_the_block_is_active(tmp_path: Path, capsys)
         [
             "--stage",
             "verify",
+            "--mode",
+            "profile",
             "--profile-dir",
             str(paths.profile),
             "--out-dir",
