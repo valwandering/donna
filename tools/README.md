@@ -8,6 +8,7 @@ Canonical specification for runtime environments, I/O boundaries, backgrounded b
 | --- | --- | --- |
 | `pip` -> `uv` Shim | [`tools/bin/pip`](bin/pip) | Intercepts accidental bare `pip` calls, warns on `stderr`, blocks system-Python mutation, and routes valid subcommands to `uv pip`. |
 | Read-Only Mail Pull | [`tools/mail_pull/`](mail_pull/pyproject.toml) | `uv`-managed Python >=3.11 normalizer ([`pull.py`](mail_pull/pull.py), [`config.example.json`](mail_pull/config.example.json)) for read-only IMAP and local `.eml` drops. |
+| Zero-Click Takeout | [`tools/google_takeout/`](google_takeout/README.md) | `uv`-managed Playwright driver on a persistent Chrome profile: verifies the seeded Google session, submits a My Activity → Gemini export, polls the Takeout downloads page, and validates the archive. |
 | Portable Delegation | [`tools/delegate/`](delegate/package.json) | `bun`-managed TypeScript runner ([`run.ts`](delegate/run.ts)) invoking bounded local `opencode` / `pi` subagents or `dry-run` delta envelopes. |
 
 ### Directory Input/Output Boundaries
@@ -16,6 +17,7 @@ Canonical specification for runtime environments, I/O boundaries, backgrounded b
 - **Outputs**:
   - `mail_pull` writes normalized Markdown + YAML frontmatter items **exclusively** to [`../inbox/`](../inbox/README.md) and stores deduplication cursors in `../.state/mail_pull_cursor.json`.
   - `delegate` writes structured JSON delta envelopes to `stdout` (or scratch files under `../.tmp/`).
+  - `google_takeout` writes the browser profile and archives **only** outside the repository (`~/.capy/work/google-profile`, `~/.capy/work/takeout`), with stage state, auth-block records, and failure screenshots under `<out-dir>/.state/`. The runner refuses repo-internal paths unless they are gitignored.
   - Raw ingestion scripts **never** write directly to [`../active/`](../active/turnover.md), [`../templates/`](../templates/turnover.md), `../briefs/`, or `../archive/`; distillation is governed by [`../AGENTS.md`](../AGENTS.md).
 - **Git-Ignored Runtime & Secret Paths** (enforced by [`../.gitignore`](../.gitignore)):
   `.venv/`, `node_modules/`, `.state/`, `.tmp/`, `artifacts/`, `.secrets/`, `.env`, `.env.*` (except `.env.example`), `*.pem`, `*.key`, `*credentials*.json`, `*token*.json`, and temporary screenshots/recordings (`*.png`, `*.mp4`).
@@ -81,6 +83,11 @@ When running `donna` directly on a local workstation or paired macOS/Linux machi
    - Report clearly which portal URL, application, or window was accessed and what facts, screenshots (saved under `.tmp/`), or unsent drafts were captured.
    - If login state, MFA, captcha, or form layout is ambiguous, **stop immediately** and ask rather than guessing or clicking blindly.
    - All external submissions, messages, payments, and legal filings remain gated on explicit user approval under [`../AGENTS.md`](../AGENTS.md).
+4. **Zero-Click Google Takeout** ([`tools/google_takeout/`](google_takeout/README.md)):
+   - Contract: one persistent real-Chrome profile at `~/.capy/work/google-profile`; stages `verify → export → fetch` share it, and `--resume` continues from `<out-dir>/.state/pipeline.json`.
+   - The only human step is the initial Google sign-in on this VM (Google binds sessions to the machine's hardware key). A Google challenge stops the run with one sentence, a screenshot, and a 24-hour auth block rather than a retry loop.
+   - Fetch polls `takeout.google.com/settings/takeout/downloads` (Gmail is the fallback), then validates the archive before handing it to `tools/chat_import/`.
+   - Profiles, archives, credentials, and screenshots never enter Git; `uv run --project tools/google_takeout python -m google_takeout.run --stage status` is the one-screen health check.
 
 ## 6. Subagent & Crew Delegation
 

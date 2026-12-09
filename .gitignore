@@ -16,6 +16,10 @@ artifacts/
 *.mp4
 !docs/**/*.png
 
+# Takeout archives never belong in git; they are written outside the repository
+*.zip
+*.tgz
+
 # Secrets, environment files, keys, and OAuth/IMAP tokens
 .env
 .env.*
