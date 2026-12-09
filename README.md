@@ -22,7 +22,7 @@ Git-backed operational workspace for managing a small residential rental busines
 | [`inbox/`](inbox/README.md) | Staging drop for normalized mail items, local `.eml` exports, PDFs, and raw notes awaiting distillation (see [`inbox/README.md`](inbox/README.md)). |
 | [`briefs/`](briefs/.gitkeep) | Dated concise operational briefs (`briefs/YYYY-MM-DD.md`) summarizing upcoming deadlines and decisions. |
 | [`archive/`](archive/.gitkeep) | Completed turnovers, closed disputes, and superseded briefs retired out of `active/`. |
-| [`tools/`](tools/README.md) | Modular `uv` (Python) and `bun` (TypeScript) utilities: `pip` -> `uv` shim, read-only `mail_pull`, and portable `delegate` runner. |
+| [`tools/`](tools/README.md) | Modular `uv` (Python) and `bun` (TypeScript) utilities: `pip` -> `uv` shim, read-only `mail_pull`, portable `delegate` runner, and the `chat_import` Google Takeout memory importer. |
 
 ## Canonical Control Files (DRY & Pointer-First)
 
