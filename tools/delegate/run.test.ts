@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { parseArgs, resolveTask, runDelegation } from "./run";
 
 describe("tools/delegate/run.ts", () => {
-  test("dry-run extractor summarizes bounded input and recommends Capy subagent.create models", async () => {
+  test("dry-run extractor summarizes bounded input and recommends DeepSeek subagent delegation models", async () => {
     const dir = mkdtempSync(join(tmpdir(), "donna-delegate-test-"));
     try {
       const sampleFile = join(dir, "2026-12-09-solar.md");
@@ -30,6 +30,10 @@ describe("tools/delegate/run.ts", () => {
       expect(res.envelope.status).toBe("dry_run");
       expect(res.envelope.capy_native_guidance.preferred_api).toBe("subagent.create");
       expect(res.envelope.capy_native_guidance.recommended_models).toEqual([
+        "deepseek/deepseek-v4.1-flash-ads",
+      ]);
+      expect(res.envelope.capy_native_guidance.unattended_model).toBe("deepseek/deepseek-v4.1-flash-1017");
+      expect(res.envelope.capy_native_guidance.alternative_models).toEqual([
         "google/gemini-4-argon",
         "particle/particle-1",
       ]);
@@ -60,6 +64,10 @@ describe("tools/delegate/run.ts", () => {
         "google/gemini-4-carbon",
         "google/gemini-4-neon",
       ]);
+      expect(res.envelope.capy_native_guidance.alternative_models).toEqual([
+        "deepseek/deepseek-v4.1-flash-ads",
+      ]);
+      expect(res.envelope.capy_native_guidance.note).toContain("deepseek/deepseek-v4.1-flash-ads");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
