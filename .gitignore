@@ -17,7 +17,8 @@ artifacts/
 !docs/**/*.png
 
 # Personal chat memory & Takeout archives: imported transcripts and raw exports
-# must never enter Git. The importer's default output is the Capy Drive memory store.
+# must never enter Git. The importer's default output is the Capy Drive memory
+# store; the takeout pipeline writes its archives outside the repository.
 memory/
 Takeout/
 *.zip
