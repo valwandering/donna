@@ -16,6 +16,13 @@ artifacts/
 *.mp4
 !docs/**/*.png
 
+# Personal chat memory & Takeout archives: imported transcripts and raw exports
+# must never enter Git. The importer's default output is the Capy Drive memory store.
+memory/
+Takeout/
+*.zip
+*.tgz
+
 # Secrets, environment files, keys, and OAuth/IMAP tokens
 .env
 .env.*
