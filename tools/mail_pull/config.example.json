@@ -1,0 +1,172 @@
+{
+  "imap": {
+    "host": "imap.example.com",
+    "port": 993,
+    "username": "ops@example.com",
+    "password_env": "DONNA_IMAP_PASSWORD",
+    "folder": "INBOX",
+    "search_criteria": "ALL",
+    "max_messages": 50
+  },
+  "paths": {
+    "local_eml_dir": ".tmp/eml_drop",
+    "inbox_dir": "inbox",
+    "state_file": ".state/mail_pull_cursor.json"
+  },
+  "normalization": {
+    "max_excerpt_chars": 600,
+    "only_matched": false
+  },
+  "categories": {
+    "property_manager": {
+      "senders": [
+        "pm@",
+        "propertymanagement",
+        "manager@"
+      ],
+      "subjects": [
+        "owner statement",
+        "turnover report",
+        "move-out inspection",
+        "showing log",
+        "management"
+      ],
+      "keywords": [
+        "property manager",
+        "owner draw",
+        "trust account",
+        "showing",
+        "application",
+        "inspection report"
+      ]
+    },
+    "tenant": {
+      "senders": [
+        "tenant"
+      ],
+      "subjects": [
+        "move-in",
+        "rent payment",
+        "lease",
+        "keys",
+        "forwarding address",
+        "repair request"
+      ],
+      "keywords": [
+        "security deposit",
+        "rent",
+        "move-in checklist",
+        "lease signing",
+        "payee",
+        "portal"
+      ]
+    },
+    "contractor": {
+      "senders": [
+        "plumbing",
+        "electric",
+        "painting",
+        "handyman",
+        "cleaning",
+        "hvac"
+      ],
+      "subjects": [
+        "estimate",
+        "invoice",
+        "quote",
+        "punch list",
+        "turn repair"
+      ],
+      "keywords": [
+        "invoice",
+        "labor",
+        "materials",
+        "deep clean",
+        "re-key",
+        "touch-up paint",
+        "hvac filter"
+      ]
+    },
+    "utility": {
+      "senders": [
+        "energy",
+        "electric",
+        "gas",
+        "water",
+        "trash",
+        "waste",
+        "isp",
+        "fiber",
+        "broadband"
+      ],
+      "subjects": [
+        "utility",
+        "final bill",
+        "service transfer",
+        "meter reading",
+        "account confirmation"
+      ],
+      "keywords": [
+        "meter",
+        "kilowatt",
+        "service start",
+        "landlord revert",
+        "water/sewer",
+        "trash pickup",
+        "account transfer"
+      ]
+    },
+    "solar_wifi": {
+      "senders": [
+        "solar",
+        "enphase",
+        "solaredge",
+        "sunpower",
+        "tesla"
+      ],
+      "subjects": [
+        "solar",
+        "inverter",
+        "gateway",
+        "monitoring offline",
+        "wi-fi",
+        "wifi"
+      ],
+      "keywords": [
+        "solar",
+        "inverter",
+        "gateway",
+        "net metering",
+        "wi-fi password",
+        "wifi password",
+        "ssid",
+        "monitoring"
+      ]
+    },
+    "small_claims": {
+      "senders": [
+        "court",
+        "clerk",
+        "processserver"
+      ],
+      "subjects": [
+        "early exit",
+        "breaking lease",
+        "vacating early",
+        "demand letter",
+        "small claims",
+        "deposit itemization"
+      ],
+      "keywords": [
+        "small claims",
+        "vacate early",
+        "early termination",
+        "mitigation",
+        "itemized deduction",
+        "hearing",
+        "plaintiff",
+        "service of process"
+      ]
+    }
+  }
+}
