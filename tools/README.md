@@ -10,6 +10,7 @@ Canonical specification for runtime environments, I/O boundaries, backgrounded b
 | Read-Only Mail Pull | [`tools/mail_pull/`](mail_pull/pyproject.toml) | `uv`-managed Python >=3.11 normalizer ([`pull.py`](mail_pull/pull.py), [`config.example.json`](mail_pull/config.example.json)) for read-only IMAP and local `.eml` drops. |
 | Zero-Click Takeout | [`tools/google_takeout/`](google_takeout/README.md) | `uv`-managed Playwright driver on a persistent Chrome profile: verifies the seeded Google session, submits a My Activity → Gemini export, polls the Takeout downloads page, and validates the archive. |
 | Portable Delegation | [`tools/delegate/`](delegate/package.json) | `bun`-managed TypeScript runner ([`run.ts`](delegate/run.ts)) invoking bounded local `opencode` / `pi` subagents or `dry-run` delta envelopes. |
+| Chat-Archive Memory Import | [`tools/chat_import/`](chat_import/README.md) | `uv`-managed Python >=3.11 CLI ([`takeout.py`](chat_import/chat_import/takeout.py), [`search.py`](chat_import/chat_import/search.py)) importing Google Takeout Gemini/Bard/AI Studio activity into Donna's Capy Drive memory store. |
 
 ### Directory Input/Output Boundaries
 
@@ -17,10 +18,11 @@ Canonical specification for runtime environments, I/O boundaries, backgrounded b
 - **Outputs**:
   - `mail_pull` writes normalized Markdown + YAML frontmatter items **exclusively** to [`../inbox/`](../inbox/README.md) and stores deduplication cursors in `../.state/mail_pull_cursor.json`.
   - `delegate` writes structured JSON delta envelopes to `stdout` (or scratch files under `../.tmp/`).
+  - `chat_import` writes conversation Markdown, `chats/_index.jsonl`, and its dedupe cursor **exclusively** to the memory root (`~/.capy/drive/captain-captain/memory` by default, `--out` to override) and never copies raw Takeout archives into the repository.
   - `google_takeout` writes the browser profile and archives **only** outside the repository (`~/.capy/work/google-profile`, `~/.capy/work/takeout`), with stage state, auth-block records, and failure screenshots under `<out-dir>/.state/`. The runner refuses repo-internal paths unless they are gitignored.
   - Raw ingestion scripts **never** write directly to [`../active/`](../active/turnover.md), [`../templates/`](../templates/turnover.md), `../briefs/`, or `../archive/`; distillation is governed by [`../AGENTS.md`](../AGENTS.md).
 - **Git-Ignored Runtime & Secret Paths** (enforced by [`../.gitignore`](../.gitignore)):
-  `.venv/`, `node_modules/`, `.state/`, `.tmp/`, `artifacts/`, `.secrets/`, `.env`, `.env.*` (except `.env.example`), `*.pem`, `*.key`, `*credentials*.json`, `*token*.json`, and temporary screenshots/recordings (`*.png`, `*.mp4`).
+  `.venv/`, `node_modules/`, `.state/`, `.tmp/`, `artifacts/`, `.secrets/`, `.env`, `.env.*` (except `.env.example`), `*.pem`, `*.key`, `*credentials*.json`, `*token*.json`, temporary screenshots/recordings (`*.png`, `*.mp4`), and personal chat data (`memory/`, `Takeout/`, `*.zip`, `*.tgz`).
 
 ## 2. Environment Audit & Install Reference
 
@@ -73,7 +75,24 @@ When running `donna` directly on a local workstation or paired macOS/Linux machi
   uv run --project tools/mail_pull pytest
   ```
 
-## 5. Backgrounded Computer & Browser Automation
+## 5. Chat-Archive Memory Ingestion (`tools/chat_import/`)
+
+[`tools/chat_import/`](chat_import/README.md) converts Google Takeout AI activity into Donna's durable memory store. Its contract here is the boundary, not the detail:
+
+- **Sources**: `My Activity/Gemini Apps|Bard|AI Studio/MyActivity.json` (variant A `details[]`, variant B `userInteractions[]` protobuf-JSON blobs) and the `MyActivity.html` fallback, from a `.zip`, `.tgz`/`.tar.gz`, or extracted directory. Other Takeout products (Search, Chrome) are ignored.
+- **Destination**: the memory root, `~/.capy/drive/captain-captain/memory` by default (`--out` overrides), laid out as `chats/<source>/<YYYY-MM>/<conversation_id>.md`, `chats/_index.jsonl`, and the dedupe cursor in `.state/chat_import_index.json`. Memory `README.md` documents the canonical layout, including `cards/` and `search/` reserved for distillation.
+- **Never committed**: raw archives and imported transcripts are personal data. They stay in Capy Drive; `memory/`, `Takeout/`, `*.zip`, and `*.tgz` are git-ignored as a backstop and the importer warns if `--out` points inside a checkout.
+- **Commands**:
+  ```bash
+  uv run --project tools/chat_import python -m chat_import.takeout --zip <takeout.zip|.tgz> --dry-run
+  uv run --project tools/chat_import python -m chat_import.takeout --zip <takeout.zip|.tgz>
+  uv run --project tools/chat_import python -m chat_import.search --query "solar inverter"
+
+  # Run unit tests (synthetic fixtures only)
+  cd tools/chat_import && uv run --project . pytest -v
+  ```
+
+## 6. Backgrounded Computer & Browser Automation
 
 1. **Deterministic Scripts First**: Always prefer `uv` or `bun` scripts, local file parsing, and structured exports over GUI automation.
 2. **Isolated / Backgrounded Execution (Never Steal Focus)**:
@@ -89,7 +108,7 @@ When running `donna` directly on a local workstation or paired macOS/Linux machi
    - Fetch polls `takeout.google.com/settings/takeout/downloads` (Gmail is the fallback), then validates the archive before handing it to `tools/chat_import/`.
    - Profiles, archives, credentials, and screenshots never enter Git; `uv run --project tools/google_takeout python -m google_takeout.run --stage status` is the one-screen health check.
 
-## 6. Subagent & Crew Delegation
+## 7. Subagent & Crew Delegation
 
 Keep context clean and invisible to the user by delegating heavy batch extraction while retaining synthesis in the primary coordinator:
 

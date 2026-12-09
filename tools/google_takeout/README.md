@@ -227,7 +227,7 @@ credential, no browser download.
 ## Handoff
 
 On success the runner prints the archive path and, when `tools/chat_import/` exists on the
-branch, the exact handoff command (it detects `run.py` or a `chat_import/__main__.py`). It does
+branch, the exact handoff command (it detects `chat_import/takeout.py` and prints `uv run --project tools/chat_import python -m chat_import.takeout --zip <archive>`, or a `run.py`/`__main__.py` variant). It does
 not depend on that tool being present.
 
 ## Known fragility

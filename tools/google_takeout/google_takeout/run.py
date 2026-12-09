@@ -424,6 +424,8 @@ def handoff_command(archive: Path, repo_root: Path = REPO_ROOT) -> str | None:
     quoted = f'"{archive}"' if " " in str(archive) else str(archive)
     if (project / "run.py").exists():
         return f"uv run --project {relative} python {relative}/run.py --archive {quoted}"
+    if (project / "chat_import" / "takeout.py").exists():
+        return f"uv run --project {relative} python -m chat_import.takeout --zip {quoted}"
     if (project / "__main__.py").exists():
         return f"uv run --project {relative} python -m chat_import --archive {quoted}"
     return None

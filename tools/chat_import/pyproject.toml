@@ -1,0 +1,23 @@
+[project]
+name = "donna-chat-import"
+version = "0.1.0"
+description = "Google Takeout (Gemini/Bard/AI Studio) chat importer and search for Donna's durable memory store"
+requires-python = ">=3.11"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["chat_import"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["."]
+python_files = ["test_*.py"]

@@ -16,7 +16,11 @@ artifacts/
 *.mp4
 !docs/**/*.png
 
-# Takeout archives never belong in git; they are written outside the repository
+# Personal chat memory & Takeout archives: imported transcripts and raw exports
+# must never enter Git. The importer's default output is the Capy Drive memory
+# store; the takeout pipeline writes its archives outside the repository.
+memory/
+Takeout/
 *.zip
 *.tgz
 

@@ -153,6 +153,12 @@ def test_handoff_command_uses_chat_import_when_present(tmp_path: Path):
     assert "--archive /tmp/takeout.zip" in command
 
     (project / "run.py").unlink()
+    (project / "chat_import").mkdir()
+    (project / "chat_import" / "takeout.py").write_text("")
+    command = runner.handoff_command(Path("/tmp/takeout.zip"), repo) or ""
+    assert "python -m chat_import.takeout --zip /tmp/takeout.zip" in command
+
+    (project / "chat_import" / "takeout.py").unlink()
     (project / "__main__.py").write_text("")
     assert "python -m chat_import" in (runner.handoff_command(Path("/tmp/takeout.zip"), repo) or "")
 
