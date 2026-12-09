@@ -1,0 +1,16 @@
+[project]
+name = "donna-mail-pull"
+version = "0.1.0"
+description = "Strict read-only IMAP and local .eml normalizer for donna residential rental operations"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["."]
+python_files = ["test_*.py"]

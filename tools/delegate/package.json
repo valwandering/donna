@@ -1,0 +1,11 @@
+{
+  "name": "@donna/delegate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Portable subagent delegation runner for donna (Capy native guidance + opencode/pi CLI adapter)",
+  "scripts": {
+    "delegate": "bun run run.ts",
+    "test": "bun test"
+  }
+}

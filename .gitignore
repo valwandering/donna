@@ -1,2 +1,34 @@
-# cache and other artifacts produced by Lean's Lake build tool
+# Python & uv virtual environments / caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# JavaScript / Bun dependencies
+node_modules/
+
+# Donna runtime state, sync cursors, and scratch workspace
+.state/
+.tmp/
+artifacts/
+*.png
+*.mp4
+!docs/**/*.png
+
+# Secrets, environment files, keys, and OAuth/IMAP tokens
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+*credentials*.json
+*token*.json
+
+# OS & editor metadata
+.DS_Store
+Thumbs.db
+
+# Legacy Lean build cache
 .lake/

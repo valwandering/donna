@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[donna] WARNING: bare 'pip' is disabled in this workspace to protect global/system Python. Routing to 'uv pip' (see tools/README.md)." >&2
+
+if ! command -v uv >/dev/null 2>&1; then
+  echo "[donna] ERROR: 'uv' is not installed on PATH. Install uv with: curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+  exit 127
+fi
+
+for arg in "$@"; do
+  case "$arg" in
+    --system|--break-system-packages)
+      echo "[donna] ERROR: '$arg' is blocked. Never mutate global/system Python; use 'uv run ...' or create a local '.venv' with 'uv venv'." >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ "$#" -eq 0 ]; then
+  exec uv pip --help
+fi
+
+case "$1" in
+  -V|--version)
+    exec uv --version
+    ;;
+  -h|--help)
+    exec uv pip --help
+    ;;
+  install|uninstall|freeze|list|show|check|compile|sync|tree)
+    exec uv pip "$@"
+    ;;
+  *)
+    echo "[donna] ERROR: 'pip $1' is not supported by the donna 'uv pip' shim. Use 'uv' directly (e.g. 'uv run', 'uv pip', 'uv cache'); see tools/README.md." >&2
+    exit 2
+    ;;
+esac
